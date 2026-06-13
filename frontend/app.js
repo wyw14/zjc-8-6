@@ -1,6 +1,6 @@
 const { createApp, ref, onMounted, computed } = Vue;
 
-const API_BASE = 'http://localhost:3001/api';
+const API_BASE = 'http://localhost:3106/api';
 
 createApp({
   setup() {
@@ -15,6 +15,9 @@ createApp({
     const dreams = ref([]);
     const randomDream = ref(null);
     const monthlyStats = ref({ count: 0, avgLucidity: 0 });
+    const expandedDreamId = ref(null);
+    const similarDreams = ref([]);
+    const similarLoading = ref(false);
 
     const now = new Date();
     const selectedYear = ref(now.getFullYear());
@@ -125,6 +128,8 @@ createApp({
       user.value = null;
       dreams.value = [];
       randomDream.value = null;
+      expandedDreamId.value = null;
+      similarDreams.value = [];
     }
 
     async function fetchDreams() {
@@ -191,6 +196,30 @@ createApp({
     function loadData() {
       fetchDreams();
       fetchMonthlyStats();
+    }
+
+    async function toggleDreamDetail(dreamId) {
+      if (expandedDreamId.value === dreamId) {
+        expandedDreamId.value = null;
+        similarDreams.value = [];
+        return;
+      }
+      expandedDreamId.value = dreamId;
+      similarDreams.value = [];
+      similarLoading.value = true;
+      try {
+        const data = await apiRequest(`/dreams/${dreamId}/similar`);
+        similarDreams.value = data;
+      } catch (e) {
+        console.error('获取相似梦境失败', e);
+      } finally {
+        similarLoading.value = false;
+      }
+    }
+
+    function getSimilarForDream(dreamId) {
+      if (expandedDreamId.value !== dreamId) return [];
+      return similarDreams.value;
     }
 
     function createWhiteNoise() {
@@ -276,7 +305,12 @@ createApp({
       selectedYear,
       selectedMonth,
       yearOptions,
-      onMonthChange
+      onMonthChange,
+      expandedDreamId,
+      similarDreams,
+      similarLoading,
+      toggleDreamDetail,
+      getSimilarForDream
     };
   }
 }).mount('#app');

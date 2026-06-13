@@ -117,14 +117,36 @@
           <h2>📚 梦境列表</h2>
           <div v-if="dreams.length === 0" class="empty-dream">还没有记录梦境</div>
           <div v-else class="dream-list">
-            <div v-for="dream in dreams" :key="dream.id" class="dream-item">
-              <div class="dream-header">
+            <div v-for="dream in dreams" :key="dream.id" class="dream-item" :class="{ expanded: expandedDreamId === dream.id }">
+              <div class="dream-header" @click="toggleDreamDetail(dream.id)" style="cursor: pointer;">
                 <span class="dream-date">{{ dream.date }}</span>
-                <span class="dream-lucidity">
-                  <span v-for="n in 5" :key="n" class="star">{{ n <= dream.lucidity ? '★' : '☆' }}</span>
-                </span>
+                <div class="dream-header-right">
+                  <span class="dream-lucidity">
+                    <span v-for="n in 5" :key="n" class="star">{{ n <= dream.lucidity ? '★' : '☆' }}</span>
+                  </span>
+                  <span class="expand-icon">{{ expandedDreamId === dream.id ? '▲' : '▼' }}</span>
+                </div>
               </div>
-              <div class="dream-text">{{ dream.content }}</div>
+              <div class="dream-text" @click="toggleDreamDetail(dream.id)" style="cursor: pointer;">{{ dream.content }}</div>
+              <div v-if="expandedDreamId === dream.id" class="dream-detail">
+                <div class="similar-section">
+                  <h3 class="similar-title">🔗 相似梦境发现</h3>
+                  <div v-if="similarLoading" class="similar-loading">正在寻找相似梦境...</div>
+                  <div v-else-if="getSimilarForDream(dream.id).length === 0" class="similar-empty">暂无发现相似梦境</div>
+                  <div v-else class="similar-list">
+                    <div v-for="similar in getSimilarForDream(dream.id)" :key="similar.id" class="similar-card">
+                      <div class="similar-header">
+                        <span class="similar-date">{{ similar.date }}</span>
+                        <span class="similar-badge">{{ similar.similarity }}% 匹配</span>
+                      </div>
+                      <div class="similar-content">{{ similar.content }}</div>
+                      <div class="similar-lucidity">
+                        清醒度: <span v-for="n in 5" :key="n" class="star">{{ n <= similar.lucidity ? '★' : '☆' }}</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>

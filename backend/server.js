@@ -6,7 +6,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 
 const app = express();
-const PORT = 3001;
+const PORT = 3106;
 const JWT_SECRET = 'dream-secret-key-2024';
 
 const DATA_DIR = path.join(__dirname, 'data');
@@ -192,6 +192,69 @@ app.get('/api/stats/monthly', authenticateToken, (req, res) => {
     count,
     avgLucidity: parseFloat(avgLucidity)
   });
+});
+
+const STOP_WORDS = new Set([
+  '的', '了', '在', '是', '我', '有', '和', '就', '不', '人', '都', '一', '一个',
+  '上', '也', '很', '到', '说', '要', '去', '你', '会', '着', '没有', '看', '好',
+  '自己', '这', '他', '她', '它', '们', '那', '些', '什么', '可以', '每', '个',
+  '里', '中', '下', '大', '小', '多', '少', '像', '得', '地', '过', '让', '把',
+  '被', '从', '向', '与', '及', '等', '更', '最', '还', '出', '来', '后', '前',
+  '时', '能', '而', '但', '如', '之', '以', '于', '或', '其', '可', '此', '为'
+]);
+
+function extractKeywords(text) {
+  const cleaned = text.replace(/[，。！？、；：""''（）《》【】\s\r\n\d\.\,\!\?\;\:\"\'\(\)\[\]\{\}]/g, '');
+  const bigrams = new Set();
+  for (let i = 0; i < cleaned.length - 1; i++) {
+    const bigram = cleaned.substring(i, i + 2);
+    if (!STOP_WORDS.has(bigram) && !STOP_WORDS.has(bigram[0]) && !STOP_WORDS.has(bigram[1])) {
+      bigrams.add(bigram);
+    }
+  }
+  return bigrams;
+}
+
+function calcSimilarity(dreamA, dreamB) {
+  const kwA = extractKeywords(dreamA.content);
+  const kwB = extractKeywords(dreamB.content);
+
+  if (kwA.size === 0 || kwB.size === 0) return 0;
+
+  let shared = 0;
+  for (const kw of kwA) {
+    if (kwB.has(kw)) shared++;
+  }
+
+  const textScore = shared / Math.max(kwA.size, kwB.size);
+  const lucidityScore = 1 - Math.abs(dreamA.lucidity - dreamB.lucidity) / 4;
+  return 0.7 * textScore + 0.3 * lucidityScore;
+}
+
+app.get('/api/dreams/:id/similar', authenticateToken, (req, res) => {
+  const dreamId = parseInt(req.params.id);
+  const allDreams = readJSON(DREAMS_FILE);
+  const currentDream = allDreams.find(d => d.id === dreamId && d.userId === req.user.id);
+
+  if (!currentDream) {
+    return res.status(404).json({ error: '梦境不存在' });
+  }
+
+  const otherDreams = allDreams.filter(d => d.id !== dreamId && d.userId === req.user.id);
+
+  const scored = otherDreams.map(d => ({
+    ...d,
+    similarity: Math.round(calcSimilarity(currentDream, d) * 100)
+  }));
+
+  scored.sort((a, b) => b.similarity - a.similarity);
+
+  const results = scored
+    .filter(d => d.similarity > 0)
+    .slice(0, 3)
+    .map(({ similarity, ...dream }) => ({ ...dream, similarity }));
+
+  res.json(results);
 });
 
 app.listen(PORT, () => {
